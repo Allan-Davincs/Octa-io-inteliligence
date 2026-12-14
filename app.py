@@ -11,6 +11,7 @@ from pathlib import Path
 from typing import Any
 
 from analyzer import InvalidImageError, analyze_image
+from dataset import DatasetError, evaluate_dataset
 
 ROOT = Path(__file__).resolve().parent
 INDEX_FILE = ROOT / "static" / "index.html"
@@ -57,6 +58,14 @@ class OctaIOHandler(BaseHTTPRequestHandler):
         self.wfile.write(body)
 
     def do_POST(self) -> None:
+        if self.path == "/api/evaluate-dataset":
+            try:
+                result = evaluate_dataset(ROOT / "datasets")
+            except DatasetError as error:
+                self._send_json(400, {"error": str(error)})
+                return
+            self._send_json(200, result)
+            return
         if self.path != "/api/analyze":
             self._send_json(404, {"error": "Not found."})
             return

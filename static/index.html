@@ -207,6 +207,50 @@
     .check-list { display: grid; gap: 12px; margin: 0; padding: 0; list-style: none; }
     .check-list li { display: grid; grid-template-columns: 17px 1fr; gap: 8px; color: #d8ded8; font-size: 12px; }
     .check-list svg { width: 16px; height: 16px; color: var(--accent); }
+    .dataset-copy { margin-bottom: 12px !important; }
+    .folder-path {
+      display: block;
+      margin: 10px 0 14px;
+      padding: 9px 10px;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      background: #141a16;
+      color: #dce3dc;
+      font: 11px/1.7 "Fira Code", ui-monospace, monospace;
+    }
+    .folder-path span { color: var(--accent); }
+    .dataset-button {
+      width: 100%;
+      min-height: 43px;
+      padding: 0 12px;
+      border: 1px solid #536443;
+      border-radius: 9px;
+      background: rgba(199, 243, 107, .1);
+      color: var(--accent);
+      font-size: 12px;
+      font-weight: 700;
+      transition: background .2s ease, border-color .2s ease;
+    }
+    .dataset-button:hover:not(:disabled) { border-color: var(--accent); background: rgba(199, 243, 107, .16); }
+    .dataset-button:disabled { cursor: wait; opacity: .65; }
+    .dataset-status { min-height: 18px; margin: 8px 0 0 !important; font-size: 11px !important; }
+    .dataset-status.error { color: var(--danger); }
+    .dataset-results { display: none; margin-top: 13px; }
+    .dataset-results.visible { display: block; }
+    .dataset-metrics { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; }
+    .dataset-metric { padding: 9px; border: 1px solid var(--line); border-radius: 8px; background: #141a16; }
+    .dataset-metric strong { display: block; color: var(--accent); font: 600 18px/1.3 "Fira Code", ui-monospace, monospace; }
+    .dataset-metric span { display: block; margin-top: 3px; color: var(--muted); font-size: 10px; line-height: 1.4; }
+    .dataset-counts { display: grid; gap: 6px; margin-top: 9px; }
+    .dataset-count { display: flex; justify-content: space-between; gap: 8px; color: var(--muted); font-size: 11px; }
+    .dataset-count strong { color: var(--text); font-weight: 600; }
+    .dataset-samples { display: grid; gap: 5px; max-height: 270px; overflow: auto; margin: 10px 0 0; padding: 0; list-style: none; }
+    .dataset-sample { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; padding: 7px 8px; border: 1px solid var(--line); border-radius: 7px; background: #141a16; }
+    .dataset-sample-name { min-width: 0; color: #dce3dc; font-size: 10px; overflow-wrap: anywhere; }
+    .dataset-sample-label { flex: 0 0 auto; color: var(--muted); font-size: 10px; }
+    .dataset-sample-label.match { color: var(--accent); }
+    .dataset-sample-label.mismatch { color: var(--warning); }
+    .dataset-warning { margin-top: 10px !important; color: var(--warning) !important; font-size: 11px !important; }
     footer { display: flex; justify-content: space-between; gap: 18px; margin-top: 24px; color: var(--faint); font-size: 11px; }
     @media (max-width: 760px) {
       .shell { padding: 0 18px 38px; }
@@ -328,6 +372,18 @@
             <li><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m4 10 4 4 8-8"/></svg><span>No recognized label? Origin is still unknown.</span></li>
             <li><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m4 10 4 4 8-8"/></svg><span>Files are inspected in memory, on this device.</span></li>
           </ul>
+          <div class="side-divider"></div>
+          <h2 class="side-title">Evaluate your sample folders</h2>
+          <p class="dataset-copy">Add 10 AI and 10 real images to these folders to compare metadata clues with your labels.</p>
+          <code class="folder-path"><span>datasets/</span><br>&nbsp;&nbsp;ai_generated/<br>&nbsp;&nbsp;real/</code>
+          <button class="dataset-button" id="dataset-button" type="button">Evaluate sample folders</button>
+          <p class="dataset-status" id="dataset-status" role="status" aria-live="polite"></p>
+          <section class="dataset-results" id="dataset-results" aria-label="Sample folder evaluation results" aria-live="polite">
+            <div class="dataset-metrics" id="dataset-metrics"></div>
+            <div class="dataset-counts" id="dataset-counts"></div>
+            <p class="dataset-warning" id="dataset-warning"></p>
+            <ul class="dataset-samples" id="dataset-samples"></ul>
+          </section>
         </aside>
       </div>
     </main>
@@ -349,6 +405,9 @@
     const fileSize = document.getElementById("file-size");
     const statusMessage = document.getElementById("status-message");
     const result = document.getElementById("result");
+    const datasetButton = document.getElementById("dataset-button");
+    const datasetStatus = document.getElementById("dataset-status");
+    const datasetResults = document.getElementById("dataset-results");
     let activeFile = null;
     let previewUrl = null;
 
@@ -511,6 +570,109 @@
         showError(error.message || "Could not inspect this image.");
       } finally {
         analyzeButton.disabled = !activeFile;
+      }
+    });
+
+    function addDatasetMetric(container, value, label) {
+      const metric = document.createElement("div");
+      metric.className = "dataset-metric";
+      const amount = document.createElement("strong");
+      amount.textContent = value;
+      const caption = document.createElement("span");
+      caption.textContent = label;
+      metric.append(amount, caption);
+      container.append(metric);
+    }
+
+    function addDatasetCount(container, label, value) {
+      const row = document.createElement("div");
+      row.className = "dataset-count";
+      const title = document.createElement("span");
+      title.textContent = label;
+      const count = document.createElement("strong");
+      count.textContent = value;
+      row.append(title, count);
+      container.append(row);
+    }
+
+    function renderDatasetEvaluation(data) {
+      const metrics = document.getElementById("dataset-metrics");
+      metrics.replaceChildren();
+      addDatasetMetric(
+        metrics,
+        data.match_rate_percent === null ? "—" : `${data.match_rate_percent}%`,
+        `${data.matches} of ${data.images_checked} labels matched`
+      );
+      addDatasetMetric(
+        metrics,
+        data.ai_detection_rate_percent === null ? "—" : `${data.ai_detection_rate_percent}%`,
+        "AI-folder detection rate"
+      );
+      addDatasetMetric(
+        metrics,
+        data.real_false_positive_rate_percent === null
+          ? "—"
+          : `${data.real_false_positive_rate_percent}%`,
+        "Real-folder false-positive rate"
+      );
+      addDatasetMetric(metrics, `${data.errors.length}`, "Images that could not be read");
+
+      const counts = document.getElementById("dataset-counts");
+      counts.replaceChildren();
+      for (const folderName of ["ai_generated", "real"]) {
+        const folder = data.folders[folderName];
+        addDatasetCount(
+          counts,
+          `${folder.label} samples (checked / found)`,
+          `${folder.images_checked} / ${folder.total_found}`
+        );
+      }
+
+      const warning = document.getElementById("dataset-warning");
+      const warnings = [];
+      if (data.images_checked === 0) {
+        warnings.push("No readable sample images were found. Add images to both folders.");
+      } else if (data.images_checked < 20) {
+        warnings.push(`Only ${data.images_checked} readable images were checked; results on a small sample are not reliable.`);
+      }
+      if (data.errors.length) {
+        warnings.push(`${data.errors.length} image(s) were skipped because they were too large or could not be read.`);
+      }
+      warning.textContent = warnings.join(" ");
+
+      const samples = document.getElementById("dataset-samples");
+      samples.replaceChildren();
+      for (const sample of data.samples) {
+        const item = document.createElement("li");
+        item.className = "dataset-sample";
+        const name = document.createElement("span");
+        name.className = "dataset-sample-name";
+        name.textContent = `${sample.file} · ${sample.label}`;
+        const outcome = document.createElement("span");
+        outcome.className = `dataset-sample-label ${sample.matches_label ? "match" : "mismatch"}`;
+        outcome.textContent = sample.matches_label ? "MATCH" : "MISMATCH";
+        item.append(name, outcome);
+        samples.append(item);
+      }
+      datasetResults.classList.add("visible");
+    }
+
+    datasetButton.addEventListener("click", async () => {
+      datasetButton.disabled = true;
+      datasetResults.classList.remove("visible");
+      datasetStatus.classList.remove("error");
+      datasetStatus.textContent = "Checking the sample folders locally…";
+      try {
+        const response = await fetch("/api/evaluate-dataset", { method: "POST" });
+        const payload = await response.json();
+        if (!response.ok) throw new Error(payload.error || "Could not evaluate the sample folders.");
+        renderDatasetEvaluation(payload);
+        datasetStatus.textContent = "Evaluation complete. Images were not saved.";
+      } catch (error) {
+        datasetStatus.textContent = error.message || "Could not evaluate the sample folders.";
+        datasetStatus.classList.add("error");
+      } finally {
+        datasetButton.disabled = false;
       }
     });
   </script>

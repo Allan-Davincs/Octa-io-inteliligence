@@ -1,11 +1,14 @@
 from __future__ import annotations
 
 import io
+import tempfile
 import unittest
+from pathlib import Path
 
 from PIL import Image, PngImagePlugin
 
 from analyzer import InvalidImageError, analyze_image
+from dataset import DatasetError, evaluate_dataset
 
 
 def make_png(metadata: dict[str, str] | None = None) -> bytes:
@@ -45,6 +48,36 @@ class AnalyzeImageTests(unittest.TestCase):
         result = analyze_image(make_png(), r"C:\private\sample.png")
 
         self.assertEqual(result["filename"], "sample.png")
+
+
+class EvaluateDatasetTests(unittest.TestCase):
+    def test_evaluates_metadata_clues_against_both_labeled_folders(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            dataset_root = Path(temporary_directory)
+            ai_folder = dataset_root / "ai_generated"
+            real_folder = dataset_root / "real"
+            ai_folder.mkdir()
+            real_folder.mkdir()
+            (ai_folder / "labeled.png").write_bytes(
+                make_png({"parameters": "made with Stable Diffusion"})
+            )
+            (real_folder / "unlabeled.png").write_bytes(make_png())
+
+            result = evaluate_dataset(dataset_root)
+
+        self.assertEqual(result["images_checked"], 2)
+        self.assertEqual(result["matches"], 2)
+        self.assertEqual(result["match_rate_percent"], 100)
+        self.assertEqual(result["ai_detection_rate_percent"], 100)
+        self.assertEqual(result["real_false_positive_rate_percent"], 0)
+        self.assertEqual(result["errors"], [])
+
+    def test_requires_both_labeled_folders(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            (Path(temporary_directory) / "ai_generated").mkdir()
+
+            with self.assertRaises(DatasetError):
+                evaluate_dataset(Path(temporary_directory))
 
 
 if __name__ == "__main__":

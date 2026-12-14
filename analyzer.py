@@ -73,7 +73,10 @@ def analyze_image(image_bytes: bytes, filename: str = "uploaded image") -> dict[
                     tag_name = ExifTags.TAGS.get(tag_id, str(tag_id))
                     raw_fields.append((str(tag_name), value))
 
-                image.verify()
+        with warnings.catch_warnings():
+            warnings.simplefilter("error", Image.DecompressionBombWarning)
+            with Image.open(io.BytesIO(image_bytes)) as verification_image:
+                verification_image.verify()
     except InvalidImageError:
         raise
     except (
@@ -81,6 +84,7 @@ def analyze_image(image_bytes: bytes, filename: str = "uploaded image") -> dict[
         Image.DecompressionBombWarning,
         UnidentifiedImageError,
         OSError,
+        RuntimeError,
         ValueError,
     ) as error:
         raise InvalidImageError(
